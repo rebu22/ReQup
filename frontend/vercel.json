@@ -3,6 +3,8 @@
     {
       "source": "/api/:path*",
       "destination": "https://re-qup.vercel.app/api/:path*"
-    }
+    },
+    { "source": "/app", "destination": "/index.html" },
+    { "source": "/app/:path*", "destination": "/index.html" }
   ]
 }
