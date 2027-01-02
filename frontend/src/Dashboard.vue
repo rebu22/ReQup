@@ -3,8 +3,10 @@ import { computed, onMounted, ref } from 'vue'
 import ThemeToggle from './ThemeToggle.vue'
 
 const TOKEN_KEY = 'requp_token'
-const tokenInput = ref('')
+const username = ref('')
+const password = ref('')
 const token = ref(localStorage.getItem(TOKEN_KEY) || '')
+const loggingIn = ref(false)
 const month = ref(new Date().toLocaleDateString('sv-SE').slice(0, 7))
 const summary = ref(null)
 const transactions = ref([])
@@ -97,13 +99,32 @@ async function load() {
   }
 }
 
-function login() {
-  const value = tokenInput.value.trim().replace(/^Bearer\s+/i, '')
-  if (!value) return
-  token.value = value
-  localStorage.setItem(TOKEN_KEY, value)
-  tokenInput.value = ''
-  load()
+async function login() {
+  if (!username.value.trim() || !password.value) {
+    error.value = 'Isi username dan kata sandi'
+    return
+  }
+  loggingIn.value = true
+  error.value = ''
+  try {
+    const res = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: username.value.trim(), password: password.value }),
+    })
+    const data = await res.json().catch(() => null)
+    if (!res.ok) {
+      throw new Error(data?.detail || 'Username atau kata sandi salah')
+    }
+    token.value = data.token
+    localStorage.setItem(TOKEN_KEY, data.token)
+    password.value = ''
+    await load()
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    loggingIn.value = false
+  }
 }
 
 function logout() {
@@ -220,23 +241,38 @@ onMounted(load)
           R
         </a>
         <h1 class="text-2xl font-semibold">Masuk ke ReQup</h1>
-        <p class="mt-1 text-sm text-ink-3">Masukkan kata sandi dashboard kamu.</p>
+        <p class="mt-1 text-sm text-ink-3">Satu akun pribadi untuk mencatat keuanganmu.</p>
       </div>
+      <p v-if="error" class="mb-3 rounded-xl border border-neg/40 bg-neg/10 px-4 py-3 text-sm text-neg">
+        {{ error }}
+      </p>
       <form class="space-y-3" @submit.prevent="login">
         <input
-          v-model="tokenInput"
+          v-model="username"
+          type="text"
+          placeholder="Username"
+          aria-label="Username"
+          autocomplete="username"
+          autocapitalize="none"
+          class="w-full rounded-xl border border-hairline bg-ground-alt px-4 py-3 text-sm text-ink outline-none focus:border-accent"
+        />
+        <input
+          v-model="password"
           type="password"
           placeholder="Kata sandi"
           aria-label="Kata sandi"
           autocomplete="current-password"
           class="w-full rounded-xl border border-hairline bg-ground-alt px-4 py-3 text-sm text-ink outline-none focus:border-accent"
         />
-        <button class="w-full rounded-full bg-accent py-3 text-sm font-semibold text-accent-ink active:scale-[0.99]">
-          Masuk
+        <button
+          :disabled="loggingIn"
+          class="w-full rounded-full bg-accent py-3 text-sm font-semibold text-accent-ink active:scale-[0.99] disabled:opacity-50"
+        >
+          {{ loggingIn ? 'Memeriksa…' : 'Masuk' }}
         </button>
       </form>
       <p class="mt-4 text-center text-xs leading-relaxed text-ink-3">
-        Kata sandi = nilai <code class="text-ink-2">API_TOKEN</code> di <code class="text-ink-2">backend/.env</code> (atau env Vercel). Cukup sekali per perangkat.
+        Akun diatur di environment variable <code class="text-ink-2">APP_USERNAME</code> dan <code class="text-ink-2">APP_PASSWORD</code>.
       </p>
     </div>
   </div>

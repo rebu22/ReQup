@@ -47,6 +47,8 @@ class ApiTest(unittest.TestCase):
 
         os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
         os.environ["API_TOKEN"] = "test-token"
+        os.environ["APP_USERNAME"] = "pasya"
+        os.environ["APP_PASSWORD"] = "rahasia-uji"
         schema = (Path(__file__).parent.parent / "database" / "schema.sql").read_text()
         with psycopg.connect(os.environ["TEST_DATABASE_URL"]) as conn:
             conn.execute(schema)
@@ -60,6 +62,13 @@ class ApiTest(unittest.TestCase):
 
     def test_auth_required(self):
         self.assertEqual(self.client.get("/api/transactions").status_code, 401)
+        self.assertEqual(
+            self.client.post("/api/login", json={"username": "pasya", "password": "salah"}).status_code,
+            401,
+        )
+        ok = self.client.post("/api/login", json={"username": "pasya", "password": "rahasia-uji"})
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(ok.json()["token"], "test-token")
 
     def test_flow(self):
         out = self.client.post(

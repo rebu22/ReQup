@@ -1,6 +1,7 @@
 """API ReQup: catat transaksi dari teks OCR, list, dan ringkasan dashboard."""
 
 import hashlib
+import hmac
 import os
 import re
 from datetime import datetime, timedelta
@@ -47,6 +48,25 @@ def month_range(month: str):
     start = datetime(year, mon, 1, tzinfo=WIB)
     end = datetime(year + (mon == 12), mon % 12 + 1, 1, tzinfo=WIB)
     return start, end
+
+
+class LoginIn(BaseModel):
+    username: str
+    password: str
+
+
+@app.post("/api/login")
+def login(payload: LoginIn):
+    user = os.environ.get("APP_USERNAME")
+    password = os.environ.get("APP_PASSWORD")
+    token = os.environ.get("API_TOKEN")
+    if not (user and password and token):
+        raise HTTPException(500, "Login belum dikonfigurasi")
+    user_ok = hmac.compare_digest(payload.username.encode(), user.encode())
+    pass_ok = hmac.compare_digest(payload.password.encode(), password.encode())
+    if not (user_ok and pass_ok):
+        raise HTTPException(401, "Username atau kata sandi salah")
+    return {"token": token}
 
 
 class TransactionIn(BaseModel):
