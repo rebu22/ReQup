@@ -219,24 +219,25 @@ onMounted(load)
         >
           R
         </a>
-        <h1 class="text-2xl font-semibold">ReQup</h1>
-        <p class="mt-1 text-sm text-ink-3">
-          Tempel API token dari <code class="text-ink-2">backend/.env</code> (atau env Vercel). Cukup sekali per perangkat.
-        </p>
+        <h1 class="text-2xl font-semibold">Masuk ke ReQup</h1>
+        <p class="mt-1 text-sm text-ink-3">Masukkan kata sandi dashboard kamu.</p>
       </div>
       <form class="space-y-3" @submit.prevent="login">
         <input
           v-model="tokenInput"
           type="password"
-          placeholder="API token"
-          aria-label="API token"
-          autocomplete="off"
+          placeholder="Kata sandi"
+          aria-label="Kata sandi"
+          autocomplete="current-password"
           class="w-full rounded-xl border border-hairline bg-ground-alt px-4 py-3 text-sm text-ink outline-none focus:border-accent"
         />
         <button class="w-full rounded-full bg-accent py-3 text-sm font-semibold text-accent-ink active:scale-[0.99]">
           Masuk
         </button>
       </form>
+      <p class="mt-4 text-center text-xs leading-relaxed text-ink-3">
+        Kata sandi = nilai <code class="text-ink-2">API_TOKEN</code> di <code class="text-ink-2">backend/.env</code> (atau env Vercel). Cukup sekali per perangkat.
+      </p>
     </div>
   </div>
 
