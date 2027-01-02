@@ -11,6 +11,12 @@ const transactions = ref([])
 const loading = ref(false)
 const error = ref('')
 const showForm = ref(false)
+const showActions = ref(false)
+const showScan = ref(false)
+const scanning = ref(false)
+const scanError = ref('')
+const toast = ref('')
+const fileInput = ref(null)
 const saving = ref(false)
 
 const emptyForm = () => ({
@@ -135,9 +141,68 @@ async function save() {
 }
 
 function openForm() {
+  showActions.value = false
   form.value = emptyForm()
   error.value = ''
   showForm.value = true
+}
+
+function openScan() {
+  showActions.value = false
+  scanError.value = ''
+  showScan.value = true
+}
+
+function notify(message) {
+  toast.value = message
+  setTimeout(() => {
+    if (toast.value === message) toast.value = ''
+  }, 3500)
+}
+
+async function onFile(event) {
+  const file = event.target.files?.[0]
+  if (!file) return
+  scanning.value = true
+  scanError.value = ''
+  try {
+    if (!window.Tesseract) {
+      await new Promise((resolve, reject) => {
+        const s = document.createElement('script')
+        s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'
+        s.onload = resolve
+        s.onerror = () => reject(new Error('Gagal memuat mesin OCR. Cek koneksi lalu coba lagi.'))
+        document.head.appendChild(s)
+      })
+    }
+    const worker = await window.Tesseract.createWorker('eng')
+    let text = ''
+    try {
+      const result = await worker.recognize(file)
+      text = result.data.text || ''
+    } finally {
+      await worker.terminate()
+    }
+    if (!text.trim()) throw new Error('Teks tidak terbaca dari gambar. Coba screenshot yang lebih jelas.')
+    const res = await api('/transactions', {
+      method: 'POST',
+      body: JSON.stringify({ raw_text: text, source: 'gopay' }),
+    })
+    showScan.value = false
+    await load()
+    notify(
+      res.duplicate
+        ? 'Transaksi ini sudah pernah tercatat.'
+        : `Tercatat: ${res.merchant || res.category} ${res.type === 'in' ? '+' : '-'}${fmt(res.amount)}`,
+    )
+  } catch (e) {
+    scanError.value = e.message.includes('Nominal tidak terbaca')
+      ? 'Nominal tidak terbaca dari screenshot. Coba screenshot ulang atau catat manual.'
+      : e.message
+  } finally {
+    scanning.value = false
+    if (fileInput.value) fileInput.value.value = ''
+  }
 }
 
 onMounted(load)
@@ -155,7 +220,9 @@ onMounted(load)
           R
         </a>
         <h1 class="text-2xl font-semibold">ReQup</h1>
-        <p class="mt-1 text-sm text-ink-3">Masukkan API token sekali, tersimpan di perangkat ini.</p>
+        <p class="mt-1 text-sm text-ink-3">
+          Tempel API token dari <code class="text-ink-2">backend/.env</code> (atau env Vercel). Cukup sekali per perangkat.
+        </p>
       </div>
       <form class="space-y-3" @submit.prevent="login">
         <input
@@ -193,6 +260,14 @@ onMounted(load)
         </button>
       </div>
     </header>
+
+    <div
+      v-if="toast"
+      class="fixed left-1/2 top-4 z-50 w-max max-w-[90vw] -translate-x-1/2 rounded-full border border-hairline bg-ground px-4 py-2 text-center text-sm text-ink shadow-lg"
+      role="status"
+    >
+      {{ toast }}
+    </div>
 
     <p v-if="error" class="mb-4 rounded-xl border border-neg/40 bg-neg/10 px-4 py-3 text-sm text-neg">
       {{ error }}
@@ -260,10 +335,104 @@ onMounted(load)
 
     <button
       class="fixed bottom-6 left-1/2 -translate-x-1/2 rounded-full bg-accent px-6 py-3.5 text-sm font-bold text-accent-ink shadow-lg active:scale-95"
-      @click="openForm"
+      @click="showActions = true"
     >
-      + Tambah transaksi
+      + Catat transaksi
     </button>
+
+    <!-- Pilih cara input -->
+    <div
+      v-if="showActions"
+      class="fixed inset-0 z-20 flex items-end justify-center bg-black/60 p-4 backdrop-blur-sm sm:items-center"
+      @click.self="showActions = false"
+    >
+      <div class="w-full max-w-md rounded-2xl border border-hairline bg-ground p-5">
+        <div class="mb-1 flex items-center justify-between">
+          <h2 class="text-lg font-semibold">Catat transaksi</h2>
+          <button type="button" class="text-ink-3" aria-label="Tutup" @click="showActions = false">✕</button>
+        </div>
+        <p class="mb-4 text-xs text-ink-3">Dua cara masukin transaksi hari ini.</p>
+        <div class="space-y-2">
+          <button
+            type="button"
+            class="flex w-full items-center gap-3 rounded-xl border border-hairline bg-surface p-4 text-left"
+            @click="openScan"
+          >
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 7h3l2-2h6l2 2h3v12H4z" />
+                <circle cx="12" cy="13" r="3.5" />
+              </svg>
+            </span>
+            <span>
+              <span class="block text-sm font-semibold">Scan Struk</span>
+              <span class="block text-xs text-ink-3">Pilih screenshot struk GoPay dari galeri — dibaca otomatis.</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            class="flex w-full items-center gap-3 rounded-xl border border-hairline bg-surface p-4 text-left"
+            @click="openForm"
+          >
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-hairline text-sm font-bold text-ink-2">
+              Rp
+            </span>
+            <span>
+              <span class="block text-sm font-semibold">Catat Manual</span>
+              <span class="block text-xs text-ink-3">Untuk tunai, transfer, atau pemasukan tanpa struk.</span>
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scan struk -->
+    <div
+      v-if="showScan"
+      class="fixed inset-0 z-20 flex items-end justify-center bg-black/60 p-4 backdrop-blur-sm sm:items-center"
+      @click.self="!scanning && (showScan = false)"
+    >
+      <div class="w-full max-w-md rounded-2xl border border-hairline bg-ground p-5">
+        <div class="mb-4 flex items-center justify-between">
+          <h2 class="text-lg font-semibold">Scan Struk</h2>
+          <button
+            type="button"
+            class="text-ink-3 disabled:opacity-40"
+            aria-label="Tutup"
+            :disabled="scanning"
+            @click="showScan = false"
+          >
+            ✕
+          </button>
+        </div>
+
+        <p v-if="scanError" class="mb-3 rounded-xl border border-neg/40 bg-neg/10 px-4 py-3 text-sm text-neg">
+          {{ scanError }}
+        </p>
+
+        <div v-if="scanning" class="py-8 text-center">
+          <p class="text-sm font-medium">Membaca struk…</p>
+          <p class="mt-1 text-xs text-ink-3">Pertama kali agak lama karena mengunduh mesin OCR.</p>
+        </div>
+
+        <template v-else>
+          <p class="text-sm leading-relaxed text-ink-2">
+            Pilih screenshot struk GoPay dari galeri. ReQup membaca nominal, merchant, tanggal, dan tipe transaksi.
+          </p>
+          <input ref="fileInput" type="file" accept="image/*" class="hidden" @change="onFile" />
+          <button
+            type="button"
+            class="mt-4 w-full rounded-full bg-accent py-3 text-sm font-semibold text-accent-ink"
+            @click="fileInput?.click()"
+          >
+            Pilih screenshot
+          </button>
+          <p class="mt-3 text-xs leading-relaxed text-ink-3">
+            Sedang di layar struk? Ketuk 2x belakang iPhone untuk Back Tap Shortcut, atau screenshot dulu lalu pilih dari sini.
+          </p>
+        </template>
+      </div>
+    </div>
 
     <div
       v-if="showForm"
